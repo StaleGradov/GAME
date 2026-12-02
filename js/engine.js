@@ -242,13 +242,19 @@ function cleanup() {
     G.round += 1;
     G.roundOrder = [];
 
-    if (G.round === 5) {
-        G.phase = ROUND.REVEAL_KING;
-    } else if (G.round === 6) {
-        G.phase = ROUND.BUILD_SQUAD;
-    } else {
-        G.phase = ROUND.SELECT_CARD;
+if (G.round === 5) {
+    G.phase = ROUND.REVEAL_KING;
+    // Автовскрытие Короля — фаза мгновенная, без выбора игроков
+    if (!G.active_king) {
+        G.active_king = G.decks.kings.pop() || KINGS[0];
     }
+    log(`👑 Вскрыт Король: ${G.active_king.name}. ${G.active_king.desc}`);
+    G.phase = ROUND.SELECT_CARD;
+} else if (G.round === 6) {
+    G.phase = ROUND.BUILD_SQUAD;
+} else {
+    G.phase = ROUND.SELECT_CARD;
+}
 
     log(`Раунд ${G.round - 1} завершён. Начинается раунд ${G.round}.`);
     return G;
