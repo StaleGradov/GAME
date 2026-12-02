@@ -464,3 +464,73 @@ body {
     .hero-card { width: 110px; }
     .combat-slots { min-height: 160px; }
 }
+
+/* ========== КАРТИНКИ ГЕРОЕВ ========== */
+.hc-image-wrap {
+    position: relative;
+    width: 100%;
+    height: 90px;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #111;
+}
+
+.hc-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.hc-image-emoji {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    font-size: 1.2rem;
+    text-shadow: 0 0 4px #000;
+    pointer-events: none;
+}
+
+.hc-image-fallback .hc-image-emoji {
+    font-size: 3rem;
+    top: 50%;
+    right: 50%;
+    transform: translate(50%, -50%);
+}
+
+/* ========== ПОДСВЕТКА ТЕГОВ ========== */
+.hc-tags span {
+    display: inline-block;
+    padding: 1px 4px;
+    border-radius: 4px;
+    margin: 1px 0;
+    transition: all 0.2s;
+}
+
+.hc-tags span.tag-matched {
+    font-weight: bold;
+    box-shadow: 0 0 6px currentColor;
+}
+
+.hc-tags span.tag-race {
+    background: rgba(76, 175, 80, 0.25);
+    color: #a5ffa5;
+}
+
+.hc-tags span.tag-prof {
+    background: rgba(33, 150, 243, 0.25);
+    color: #90caf9;
+}
+
+.hc-tags span.tag-saga {
+    background: rgba(255, 87, 34, 0.25);
+    color: #ffab91;
+}
+
+.hc-current-stat {
+    margin-top: 6px;
+    font-size: 0.75rem;
+    color: #ffd700;
+    font-weight: bold;
+}
