@@ -4,7 +4,6 @@
 
 "use strict";
 
-// ========== ГЛОБАЛЬНЫЕ UI-СОСТОЯНИЯ ==========
 const UI = {
     selectedHandCardId: null,
     selectedSquadIds: [],
@@ -132,14 +131,14 @@ function renderCombatSlots() {
             const rivalConfirmed = G.players[1 - i].confirmed;
             const open = p.confirmed && (rivalConfirmed || G.phase !== ROUND.SELECT_CARD);
             if (open) {
-                cardPlace.appendChild(createHeroCard(p.playedCard, false, false, null));
+                cardPlace.appendChild(createHeroCard(p.playedCard, false, null));
             } else {
                 cardPlace.innerHTML = '🂠';
-                cardPlace.style.fontSize = '4rem';
+                cardPlace.style.fontSize = '5rem';
             }
         } else {
             cardPlace.innerHTML = '—';
-            cardPlace.style.fontSize = '2.5rem';
+            cardPlace.style.fontSize = '3rem';
         }
     });
 }
@@ -153,7 +152,7 @@ function renderMarket() {
     const hand = G.players[UI.playerId].hand;
 
     G.market.forEach((hero, idx) => {
-        const card = createHeroCard(hero, false, false, hand);
+        const card = createHeroCard(hero, hand, false);
         if (canDraft) {
             card.classList.add('in-market');
             card.addEventListener('click', () => onDraftClick(idx));
@@ -171,8 +170,9 @@ function renderHand() {
     const canSelect = G.phase === ROUND.SELECT_CARD && !p.confirmed && !UI.aiThinking;
 
     p.hand.forEach(hero => {
-        const card = createHeroCard(hero, canSelect, false, p.hand);
+        const card = createHeroCard(hero, p.hand, false);
         if (canSelect) {
+            card.style.cursor = 'pointer';
             if (UI.selectedHandCardId === hero.id) card.classList.add('selected');
             card.addEventListener('click', () => onHandCardClick(hero.id));
         }
@@ -190,11 +190,12 @@ function renderSquadZone() {
     const p = G.players[UI.playerId];
 
     if (p.final_squad.length > 0) {
-        p.final_squad.forEach(hero => wrap.appendChild(createHeroCard(hero, false, true, null)));
+        p.final_squad.forEach(hero => wrap.appendChild(createHeroCard(hero, null, true)));
         document.getElementById('btnBuildSquad').disabled = true;
     } else {
         p.hand.forEach(hero => {
-            const card = createHeroCard(hero, true, false, p.hand);
+            const card = createHeroCard(hero, p.hand, false);
+            card.style.cursor = 'pointer';
             if (UI.selectedSquadIds.includes(hero.id)) card.classList.add('selected');
             card.addEventListener('click', () => onSquadCardClick(hero.id));
             wrap.appendChild(card);
@@ -228,8 +229,8 @@ function renderButtons() {
     }
 }
 
-// ========== КАРТОЧКА ГЕРОЯ ==========
-function createHeroCard(hero, clickable, compact, handContext) {
+// ========== КАРТОЧКА ГЕРОЯ (стиль старой игры) ==========
+function createHeroCard(hero, handContext, compact) {
     const card = document.createElement('div');
     card.className = 'hero-card';
 
@@ -243,63 +244,92 @@ function createHeroCard(hero, clickable, compact, handContext) {
         sagaMatch = handContext.some(h => h.id !== hero.id && h.saga === hero.saga);
     }
 
-    let ranksHtml = '';
-    if (hero.ranks) {
-        ['hp', 'arm', 'dmg', 'gold'].forEach(s => {
-            (hero.ranks[s] || []).forEach(r => {
-                ranksHtml += `<span class="rank-badge ${r.cls} ${r.rank === 1 ? 'top1' : ''}" title="${s} #${r.rank}">${r.icon}</span>`;
-            });
-        });
-    }
-
-    const stat = G.active_reflection ? baseStatByReflection(hero) : hero.power;
-    const starsPower = '⭐'.repeat(hero.stars_power || 0);
-    const starsWealth = '💰'.repeat(hero.stars_wealth || 0);
-
     const raceClass = raceMatch ? 'tag-matched tag-race' : '';
     const profClass = profMatch ? 'tag-matched tag-prof' : '';
     const sagaClass = sagaMatch ? 'tag-matched tag-saga' : '';
 
+    // Ранги под статами
+    const getRanks = (stat) => {
+        if (!hero.ranks || !hero.ranks[stat]) return '';
+        return hero.ranks[stat].map(r =>
+            `<span class="rank-badge ${r.cls} ${r.rank === 1 ? 'top1' : ''}">${r.icon}</span>`
+        ).join('');
+    };
+
+    const stat = G.active_reflection ? baseStatByReflection(hero) : hero.power;
+
+    // 5 звёзд боевых + 5 монет
+    const starsPower = Array.from({length: 5}, (_, i) =>
+        `<span class="star ${i < (hero.stars_power || 0) ? 'active' : ''}">★</span>`
+    ).join('');
+    const starsWealth = Array.from({length: 5}, (_, i) =>
+        `<span class="star wealth ${i < (hero.stars_wealth || 0) ? 'active' : ''}">💰</span>`
+    ).join('');
+
     card.innerHTML = `
-        <div class="hc-top-row">
-            <div class="hc-stars">${starsPower}</div>
-            <div class="hc-stars-wealth">${starsWealth}</div>
-        </div>
-        <div class="hc-image-wrap">
-            <img src="${hero.imageFile}" alt="${hero.name}" class="hc-image"
-                 onerror="this.style.display='none'; this.parentElement.classList.add('hc-image-fallback');">
-            <div class="hc-image-emoji">${hero.iconRace}</div>
-        </div>
-        <div class="hc-name" title="${hero.name}">${hero.name}</div>
-        <div class="hc-tags">
-            <span class="${raceClass}">${hero.iconRace} ${hero.race}</span>
-            <span class="${profClass}">${hero.iconProf} ${hero.prof}</span>
-            <span class="${sagaClass}">${hero.iconSaga} ${hero.saga}</span>
-        </div>
-        <div class="hc-stat-rows">
-            <div class="hc-stat-row">
-                <span class="hc-stat-icon">❤️</span>
-                <div class="hc-bar hp"><div class="hc-bar-fill" style="width:${Math.min(100, hero.hp / maxHp * 100)}%"></div></div>
-                <span class="hc-stat-value">${hero.hp}</span>
-            </div>
-            <div class="hc-stat-row">
-                <span class="hc-stat-icon">🛡️</span>
-                <div class="hc-bar arm"><div class="hc-bar-fill" style="width:${Math.min(100, hero.arm / maxArm * 100)}%"></div></div>
-                <span class="hc-stat-value">${hero.arm}</span>
-            </div>
-            <div class="hc-stat-row">
-                <span class="hc-stat-icon">⚔️</span>
-                <div class="hc-bar dmg"><div class="hc-bar-fill" style="width:${Math.min(100, hero.dmg / maxDmg * 100)}%"></div></div>
-                <span class="hc-stat-value">${hero.dmg}</span>
-            </div>
-            <div class="hc-stat-row">
-                <span class="hc-stat-icon">💰</span>
-                <div class="hc-bar gold"><div class="hc-bar-fill" style="width:${Math.min(100, hero.gold / maxGold * 100)}%"></div></div>
-                <span class="hc-stat-value">${hero.gold}</span>
+        <div class="hero-portrait">
+            <img src="${hero.imageFile}" alt="${hero.name}"
+                 onerror="this.style.display='none'; this.parentElement.classList.add('img-fallback');">
+            <div class="img-emoji">${hero.iconRace}</div>
+            <div class="stars-row">
+                <div class="stars-combat">${starsPower}</div>
+                <div class="stars-divider">|</div>
+                <div class="stars-wealth">${starsWealth}</div>
             </div>
         </div>
-        <div class="hc-ranks">${ranksHtml}</div>
-        ${compact ? '' : `<div class="hc-current-stat">${G.active_reflection.icon} <b>${stat}</b></div>`}
+        <div class="hero-info">
+            <div class="hero-name" title="${hero.name}">${hero.name}</div>
+            <div class="hero-icons-row">
+                <div class="hero-icon ${raceClass}" title="Раса">${hero.iconRace} ${hero.race}</div>
+                <div class="hero-icon ${profClass}" title="Профессия">${hero.iconProf} ${hero.prof}</div>
+                <div class="hero-icon ${sagaClass}" title="Сага">${hero.iconSaga} ${hero.saga}</div>
+            </div>
+            <div class="hero-power-badge">
+                <span class="power-value">${G.active_reflection.icon} ${stat}</span>
+            </div>
+            <div class="stats-container">
+                <div class="stat-row">
+                    <div class="label-group">
+                        <span class="stat-label">❤️ Здоровье</span>
+                        <div class="stat-right">
+                            <span class="stat-value">${hero.hp}</span>
+                            <div class="stat-ranks">${getRanks('hp')}</div>
+                        </div>
+                    </div>
+                    <div class="bar-bg"><div class="bar-fill hp-bar" style="width:${Math.min(100, hero.hp / maxHp * 100)}%"></div></div>
+                </div>
+                <div class="stat-row">
+                    <div class="label-group">
+                        <span class="stat-label">🛡️ Броня</span>
+                        <div class="stat-right">
+                            <span class="stat-value">${hero.arm}</span>
+                            <div class="stat-ranks">${getRanks('arm')}</div>
+                        </div>
+                    </div>
+                    <div class="bar-bg"><div class="bar-fill armor-bar" style="width:${Math.min(100, hero.arm / maxArm * 100)}%"></div></div>
+                </div>
+                <div class="stat-row">
+                    <div class="label-group">
+                        <span class="stat-label">⚔️ Урон</span>
+                        <div class="stat-right">
+                            <span class="stat-value">${hero.dmg}</span>
+                            <div class="stat-ranks">${getRanks('dmg')}</div>
+                        </div>
+                    </div>
+                    <div class="bar-bg"><div class="bar-fill dmg-bar" style="width:${Math.min(100, hero.dmg / maxDmg * 100)}%"></div></div>
+                </div>
+                <div class="stat-row">
+                    <div class="label-group">
+                        <span class="stat-label">💰 Золото</span>
+                        <div class="stat-right">
+                            <span class="stat-value">${hero.gold}</span>
+                            <div class="stat-ranks">${getRanks('gold')}</div>
+                        </div>
+                    </div>
+                    <div class="bar-bg"><div class="bar-fill gold-bar" style="width:${Math.min(100, hero.gold / maxGold * 100)}%"></div></div>
+                </div>
+            </div>
+        </div>
     `;
     return card;
 }
@@ -401,7 +431,7 @@ function onRevealFinal() {
     }
 }
 
-// ========== ИИ-АВТОМАТИКА ==========
+// ========== ИИ ==========
 function checkAI() {
     if (UI.aiThinking) return;
     if (!G.players[1].isAI) return;
