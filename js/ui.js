@@ -1,4 +1,4 @@
-// ========== ui.js (полный, релиз) ==========
+// ========== ui.js (полный, релиз v2) ==========
 // Весь интерфейс: рендер, обработчики кликов, связка движка и DOM.
 // Зависит от: data.js, precompute.js, engine.js, ai.js
 
@@ -131,7 +131,7 @@ function renderCombatSlots() {
             const rivalConfirmed = G.players[1 - i].confirmed;
             const open = p.confirmed && (rivalConfirmed || G.phase !== ROUND.SELECT_CARD);
             if (open) {
-                cardPlace.appendChild(createHeroCard(p.playedCard, false, null));
+                cardPlace.appendChild(createHeroCard(p.playedCard, null, false));
             } else {
                 cardPlace.innerHTML = '🂠';
                 cardPlace.style.fontSize = '5rem';
@@ -229,14 +229,13 @@ function renderButtons() {
     }
 }
 
-// ========== КАРТОЧКА ГЕРОЯ (стиль старой игры) ==========
+// ========== КАРТОЧКА ГЕРОЯ ==========
 function createHeroCard(hero, handContext, compact) {
     const card = document.createElement('div');
     card.className = 'hero-card';
 
     const maxHp = 150, maxArm = 60, maxDmg = 70, maxGold = 120;
 
-    // Подсветка тегов
     let raceMatch = false, profMatch = false, sagaMatch = false;
     if (handContext) {
         raceMatch = handContext.some(h => h.id !== hero.id && h.race === hero.race);
@@ -248,17 +247,16 @@ function createHeroCard(hero, handContext, compact) {
     const profClass = profMatch ? 'tag-matched tag-prof' : '';
     const sagaClass = sagaMatch ? 'tag-matched tag-saga' : '';
 
-    // Ранги под статами
+    // Ранги с цифрами: "🌲#2", "👑#5" и т.д.
     const getRanks = (stat) => {
         if (!hero.ranks || !hero.ranks[stat]) return '';
         return hero.ranks[stat].map(r =>
-            `<span class="rank-badge ${r.cls} ${r.rank === 1 ? 'top1' : ''}">${r.icon}</span>`
+            `<span class="rank-badge ${r.cls} ${r.rank === 1 ? 'top1' : ''}" title="${stat} #${r.rank}">${r.icon}#${r.rank}</span>`
         ).join('');
     };
 
     const stat = G.active_reflection ? baseStatByReflection(hero) : hero.power;
 
-    // 5 звёзд боевых + 5 монет
     const starsPower = Array.from({length: 5}, (_, i) =>
         `<span class="star ${i < (hero.stars_power || 0) ? 'active' : ''}">★</span>`
     ).join('');
