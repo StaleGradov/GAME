@@ -330,4 +330,341 @@ body {
     padding: 2px 7px;
     border-radius: 20px;
     border: 1px solid rgba(201, 164, 91, 0.5);
-    transition: all 0.3s
+    transition: all 0.3s ease;
+    white-space: nowrap;
+}
+.hero-icon.tag-matched {
+    border-color: #ffd700;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
+    background: rgba(50, 30, 0, 0.8);
+    animation: iconPulse 1.5s infinite;
+}
+@keyframes iconPulse {
+    0%, 100% { box-shadow: 0 0 6px rgba(255, 215, 0, 0.4); }
+    50% { box-shadow: 0 0 16px rgba(255, 215, 0, 0.9); }
+}
+.hero-icon.tag-race.tag-matched { border-color: #4caf50; box-shadow: 0 0 10px #4caf50; background: rgba(20,60,20,0.8); }
+.hero-icon.tag-prof.tag-matched { border-color: #2196f3; box-shadow: 0 0 10px #2196f3; background: rgba(10,40,80,0.8); }
+.hero-icon.tag-saga.tag-matched { border-color: #ff5722; box-shadow: 0 0 10px #ff5722; background: rgba(80,20,10,0.8); }
+
+/* Base stat */
+.hero-power-badge { text-align: center; margin: 3px 0; }
+.power-value {
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(2px);
+    padding: 3px 12px;
+    border-radius: 30px;
+    font-weight: bold;
+    font-size: 0.95rem;
+    border: 1px solid #ffd58c;
+    color: #ffd58c;
+    display: inline-block;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 1px black;
+}
+
+/* Полосы статов */
+.stats-container {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 1;
+    min-height: 0;
+    padding-bottom: 4px;
+}
+.stat-row { margin-bottom: 0; }
+.label-group {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 0.7rem;
+    font-weight: bold;
+    margin-bottom: 2px;
+    opacity: 0.95;
+    text-shadow: 0 1px 1px rgba(0,0,0,0.4);
+}
+.stat-label { display: flex; align-items: center; gap: 2px; }
+.stat-right { display: flex; flex-direction: column; align-items: flex-end; }
+.stat-value {
+    font-weight: bold;
+    color: #ffefb0;
+    font-size: 0.8rem;
+    line-height: 1;
+}
+.stat-ranks {
+    display: flex;
+    gap: 2px;
+    margin-top: 1px;
+    min-height: 0.5rem;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+.rank-badge {
+    font-size: 0.55rem;
+    white-space: nowrap;
+    opacity: 0.9;
+    line-height: 1;
+}
+.rank-badge.rank-race { color: #c0ffc0; }
+.rank-badge.rank-prof { color: #ffd58c; }
+.rank-badge.rank-saga { color: #ff9999; }
+.rank-badge.rank-global { color: gold; font-weight: bold; }
+.rank-badge.top1 { text-shadow: 0 0 4px currentColor; font-weight: bold; }
+
+/* Полоски */
+.bar-bg {
+    height: 7px;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+}
+.bar-fill {
+    height: 100%;
+    width: 0;
+    transition: width 0.3s ease-out;
+    border-radius: 3px;
+    position: relative;
+}
+.hp-bar { background: linear-gradient(90deg, #881122 0%, #cc3355 70%, #ff2d55 100%); }
+.armor-bar { background: linear-gradient(90deg, #0e3d6e 0%, #1a6dd4 70%, #2196f3 100%); }
+.dmg-bar { background: linear-gradient(90deg, #662200 0%, #994400 70%, #cc5500 100%); }
+.gold-bar {
+    background: linear-gradient(90deg, #997700 0%, #cc9900 30%, #ffd700 60%, #ffed4a 85%, #fff8b0 100%);
+    box-shadow: 0 0 6px rgba(255, 215, 0, 0.5);
+}
+
+/* ========== РЫНОК — 6 карт в один ряд ========== */
+.market-cards {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 540px;
+    padding: 8px 4px;
+    overflow-x: auto;
+}
+
+/* ========== РУКА — 6 карт в один ряд ========== */
+.hand-cards {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    justify-content: center;
+    align-items: stretch;
+    padding: 8px 4px;
+    overflow-x: auto;
+    overflow-y: visible;
+    min-height: 540px;
+}
+
+/* ========== СВЯЗКА ========== */
+.squad-cards {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 540px;
+    padding: 8px 4px;
+    overflow-x: auto;
+}
+.squad-zone {
+    background: #1e261ae0;
+    border: 2px solid #ffd700;
+    border-radius: 20px;
+    padding: 12px 16px;
+    box-shadow: 0 0 25px rgba(255, 215, 0, 0.3);
+}
+.squad-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 12px;
+}
+
+/* ========== РУКА-КОНТЕЙНЕР ========== */
+.hand-zone {
+    background: #1e261ae0;
+    border: 2px solid #c9a45b;
+    border-radius: 20px;
+    padding: 12px 16px;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+}
+
+/* ========== КНОПКИ ========== */
+.actions-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.action-btn {
+    padding: 12px 28px;
+    border-radius: 24px;
+    font-weight: bold;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: 2px solid;
+    background: transparent;
+}
+.action-btn.primary {
+    background: linear-gradient(145deg, #b3470c, #8a3509);
+    border-color: #e7bc7e;
+    color: #ffefb9;
+    box-shadow: 0 4px 0 #5a2a0a;
+}
+.action-btn.primary:hover {
+    background: linear-gradient(145deg, #cc5a1a, #9a4010);
+}
+.action-btn.primary:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 #5a2a0a;
+}
+.action-btn.secondary {
+    background: linear-gradient(145deg, #2a471f, #1a3012);
+    border-color: #4caf50;
+    color: #a0ffa0;
+    box-shadow: 0 4px 0 #1a2a0a;
+}
+.action-btn.secondary:hover {
+    background: linear-gradient(145deg, #3a6a2a, #2a3a1a);
+    box-shadow: 0 4px 0 #1a2a0a, 0 0 15px #4caf50;
+}
+.action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ========== ЛОГ ========== */
+.log {
+    background: #090c07e0;
+    border-radius: 20px;
+    padding: 12px 20px;
+    height: 130px;
+    overflow-y: auto;
+    font-family: 'Courier New', monospace;
+    color: #e5d5a5;
+    border: 1px solid #c9a45b;
+    font-size: 0.85rem;
+}
+.log div { margin-bottom: 3px; }
+
+/* ========== МОДАЛКА ========== */
+#modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    backdrop-filter: blur(8px);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.modal-content {
+    max-width: 1100px;
+    width: 95%;
+    max-height: 90vh;
+    background: linear-gradient(145deg, #1e261a, #0a0f07);
+    border: 3px solid #c9a45b;
+    border-radius: 24px;
+    padding: 24px;
+    overflow-y: auto;
+}
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #ffdfa5;
+    font-size: 1.3rem;
+    font-weight: bold;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #c9a45b;
+}
+#modalClose {
+    background: none;
+    border: none;
+    color: #ffdfa5;
+    font-size: 1.6rem;
+    cursor: pointer;
+}
+
+/* ========== РЕЗУЛЬТАТЫ ========== */
+.result-block {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid #5a4a2a;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 10px 0;
+}
+.result-block h3 {
+    color: #ffd58c;
+    margin-bottom: 8px;
+    font-size: 1.05rem;
+}
+.result-block .score-line {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 0.95rem;
+}
+.result-block .score-line.total {
+    border-top: 1px solid #c9a45b;
+    margin-top: 8px;
+    padding-top: 8px;
+    font-weight: bold;
+    color: #ffd700;
+    font-size: 1.15rem;
+}
+.winner-banner {
+    text-align: center;
+    font-size: 1.7rem;
+    color: #ffd700;
+    padding: 18px;
+    margin: 14px 0;
+    background: linear-gradient(145deg, #3a2e0a, #1a1405);
+    border: 2px solid #ffd700;
+    border-radius: 16px;
+    text-shadow: 0 0 10px #ffd700;
+}
+
+/* ========== СКРОЛЛБАРЫ ========== */
+.hand-cards::-webkit-scrollbar,
+.market-cards::-webkit-scrollbar,
+.squad-cards::-webkit-scrollbar {
+    height: 7px;
+    background: #1a1a1a;
+    border-radius: 4px;
+}
+.hand-cards::-webkit-scrollbar-thumb,
+.market-cards::-webkit-scrollbar-thumb,
+.squad-cards::-webkit-scrollbar-thumb {
+    background: #c9a45b;
+    border-radius: 4px;
+}
+
+/* ========== АДАПТИВ ========== */
+@media (max-width: 1400px) {
+    .hero-card { width: 260px; height: 480px; }
+    .combat-slots { min-height: 500px; }
+    .combat-slot { min-height: 480px; }
+    .market-cards, .hand-cards, .squad-cards { min-height: 500px; }
+}
+@media (max-width: 1200px) {
+    .hero-card { width: 220px; height: 400px; }
+    .hero-name { font-size: 0.9rem; }
+    .hero-icon { font-size: 0.65rem; }
+    .combat-slots { min-height: 420px; }
+    .combat-slot { min-height: 420px; }
+    .market-cards, .hand-cards, .squad-cards { min-height: 420px; }
+}
+@media (max-width: 1000px) {
+    .center-row { grid-template-columns: 1fr; }
+    .hero-card { width: 200px; height: 360px; }
+}
+@media (max-width: 700px) {
+    .hero-card { width: 180px; height: 320px; }
+    .location-card { min-width: 150px; }
+    .title { font-size: 1.4rem; }
+}
