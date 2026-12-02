@@ -1,4 +1,4 @@
-// ========== ui.js (исправленный) ==========
+// ========== ui.js (с картинками и подсветкой) ==========
 "use strict";
 
 const UI = {
@@ -8,9 +8,10 @@ const UI = {
     playerId: 0
 };
 
+// ========== ИНИЦИАЛИЗАЦИЯ ==========
 window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnNewGame').addEventListener('click', () => {
-        if (confirm('Начать новую партию?')) startNewGame();
+        if (confirm('Начать новую партию? Текущий прогресс будет потерян.')) startNewGame();
     });
     document.getElementById('btnConfirmCard').addEventListener('click', onConfirmCard);
     document.getElementById('btnResolveCombat').addEventListener('click', onResolveCombat);
@@ -19,7 +20,6 @@ window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnClearSquad').addEventListener('click', onClearSquad);
     document.getElementById('btnRevealFinal').addEventListener('click', onRevealFinal);
     document.getElementById('modalClose').addEventListener('click', closeModal);
-
     window.onEngineLog = (msg) => appendLog(msg);
     startNewGame();
 });
@@ -36,6 +36,7 @@ function startNewGame() {
     checkAI();
 }
 
+// ========== РЕНДЕР ==========
 function renderAll() {
     renderTopBar();
     renderLocations();
@@ -113,7 +114,7 @@ function renderCombatSlots() {
             const open = p.confirmed && (rivalConfirmed || G.phase !== ROUND.SELECT_CARD);
             if (open) {
                 cardPlace.innerHTML = '';
-                cardPlace.appendChild(createHeroCard(p.playedCard, false, false));
+                cardPlace.appendChild(createHeroCard(p.playedCard, false, false, null));
             } else {
                 cardPlace.innerHTML = '🂠';
                 cardPlace.style.fontSize = '3rem';
@@ -129,11 +130,11 @@ function renderMarket() {
     const wrap = document.getElementById('marketCards');
     wrap.innerHTML = '';
     document.getElementById('marketCount').textContent = G.market.length;
-
     const canDraft = G.phase === ROUND.RESOLVE_COMBAT && G.roundOrder[0] === UI.playerId && !UI.aiThinking;
+    const hand = G.players[UI.playerId].hand;
 
     G.market.forEach((hero, idx) => {
-        const card = createHeroCard(hero, false, false);
+        const card = createHeroCard(hero, false, false, hand);
         if (canDraft) {
             card.classList.add('in-market');
             card.style.cursor = 'pointer';
@@ -148,11 +149,10 @@ function renderHand() {
     wrap.innerHTML = '';
     const p = G.players[UI.playerId];
     document.getElementById('handCount').textContent = p.hand.length;
-
     const canSelect = G.phase === ROUND.SELECT_CARD && !p.confirmed && !UI.aiThinking;
 
     p.hand.forEach(hero => {
-        const card = createHeroCard(hero, canSelect, false);
+        const card = createHeroCard(hero, canSelect, false, p.hand);
         if (canSelect) {
             if (UI.selectedHandCardId === hero.id) card.classList.add('selected');
             card.addEventListener('click', () => onHandCardClick(hero.id));
@@ -171,11 +171,11 @@ function renderSquadZone() {
     const p = G.players[UI.playerId];
 
     if (p.final_squad.length > 0) {
-        p.final_squad.forEach(hero => wrap.appendChild(createHeroCard(hero, false, true)));
+        p.final_squad.forEach(hero => wrap.appendChild(createHeroCard(hero, false, true, null)));
         document.getElementById('btnBuildSquad').disabled = true;
     } else {
         p.hand.forEach(hero => {
-            const card = createHeroCard(hero, true, false);
+            const card = createHeroCard(hero, true, false, p.hand);
             if (UI.selectedSquadIds.includes(hero.id)) card.classList.add('selected');
             card.addEventListener('click', () => onSquadCardClick(hero.id));
             wrap.appendChild(card);
@@ -188,36 +188,38 @@ function renderButtons() {
     const btnConfirm = document.getElementById('btnConfirmCard');
     const btnResolve = document.getElementById('btnResolveCombat');
     const btnNext = document.getElementById('btnNextRound');
-
     btnConfirm.style.display = 'none';
     btnResolve.style.display = 'none';
     btnNext.style.display = 'none';
-
     const p = G.players[UI.playerId];
 
     if (G.phase === ROUND.SELECT_CARD && !p.confirmed) {
         btnConfirm.style.display = 'inline-block';
         btnConfirm.disabled = UI.selectedHandCardId === null;
-        btnConfirm.textContent = '✅ ПОДТВЕРДИТЬ ВЫБОР';
     }
-
-    // Кнопка "Завершить раунд" появляется, если фаза RESOLVE_COMBAT, но очередь драфта уже пуста (все взяли)
-    // ИЛИ если игрок уже взял карту, и ИИ тоже, и рынок пуст (или все взяли).
     if (G.phase === ROUND.RESOLVE_COMBAT && G.roundOrder.length === 0) {
         btnResolve.style.display = 'inline-block';
         btnResolve.textContent = '🌀 ЗАВЕРШИТЬ РАУНД';
     }
-
-    // Если мы в фазе DRAFT_MARKET (значит, драфт уже завершён, осталось нажать "Следующий раунд")
     if (G.phase === ROUND.DRAFT_MARKET) {
         btnNext.style.display = 'inline-block';
     }
 }
 
-function createHeroCard(hero, clickable, compact) {
+// ========== КАРТОЧКА ГЕРОЯ (с картинкой и подсветкой тегов) ==========
+function createHeroCard(hero, clickable, compact, handContext) {
     const card = document.createElement('div');
     card.className = 'hero-card';
-    const stat = G.active_reflection ? baseStatByReflection(hero) : hero.power;
+
+    // Подсветка тегов: если в handContext (рука/рынок) есть ещё карта с тем же тегом
+    let raceMatch = false, profMatch = false, sagaMatch = false;
+    if (handContext) {
+        raceMatch = handContext.some(h => h.id !== hero.id && h.race === hero.race);
+        profMatch = handContext.some(h => h.id !== hero.id && h.prof === hero.prof);
+        sagaMatch = handContext.some(h => h.id !== hero.id && h.saga === hero.saga);
+    }
+
+    // Значки рангов
     let ranksHtml = '';
     if (hero.ranks) {
         ['hp', 'arm', 'dmg', 'gold'].forEach(s => {
@@ -226,10 +228,32 @@ function createHeroCard(hero, clickable, compact) {
             });
         });
     }
+
+    const stat = G.active_reflection ? baseStatByReflection(hero) : hero.power;
+
+    // Картинка с fallback
+    const imgHtml = `
+        <div class="hc-image-wrap">
+            <img src="${hero.imageFile}" alt="${hero.name}" class="hc-image"
+                 onerror="this.style.display='none'; this.parentElement.classList.add('hc-image-fallback');">
+            <div class="hc-image-emoji">${hero.iconRace}</div>
+        </div>
+    `;
+
+    const raceClass = raceMatch ? 'tag-matched tag-race' : '';
+    const profClass = profMatch ? 'tag-matched tag-prof' : '';
+    const sagaClass = sagaMatch ? 'tag-matched tag-saga' : '';
+
     card.innerHTML = `
+        ${imgHtml}
         <div class="hc-name" title="${hero.name}">${hero.name}</div>
-        <div class="hc-tags">${hero.iconRace} ${hero.race} · ${hero.iconProf} ${hero.prof}</div>
-        <div class="hc-tags">${hero.iconSaga} ${hero.saga}</div>
+        <div class="hc-tags">
+            <span class="${raceClass}">${hero.iconRace} ${hero.race}</span>
+            <span class="${profClass}">${hero.iconProf} ${hero.prof}</span>
+        </div>
+        <div class="hc-tags">
+            <span class="${sagaClass}">${hero.iconSaga} ${hero.saga}</span>
+        </div>
         <div class="hc-stats">
             <div class="hc-stat"><span>❤️</span><span class="hc-stat-value">${hero.hp}</span></div>
             <div class="hc-stat"><span>🛡️</span><span class="hc-stat-value">${hero.arm}</span></div>
@@ -237,18 +261,18 @@ function createHeroCard(hero, clickable, compact) {
             <div class="hc-stat"><span>💰</span><span class="hc-stat-value">${hero.gold}</span></div>
         </div>
         <div class="hc-ranks">${ranksHtml}</div>
-        ${compact ? '' : `<div style="margin-top:6px;font-size:0.75rem;color:#ffd700;font-weight:bold;">${G.active_reflection.icon} ${stat}</div>`}
+        ${compact ? '' : `<div class="hc-current-stat">${G.active_reflection.icon} ${stat}</div>`}
     `;
     return card;
 }
 
+// ========== ОБРАБОТЧИКИ ==========
 function onHandCardClick(heroId) {
     if (G.phase !== ROUND.SELECT_CARD) return;
     const p = G.players[UI.playerId];
     if (p.confirmed) return;
     UI.selectedHandCardId = (UI.selectedHandCardId === heroId) ? null : heroId;
-    renderHand();
-    renderButtons();
+    renderHand(); renderButtons();
 }
 
 function onConfirmCard() {
@@ -256,32 +280,28 @@ function onConfirmCard() {
     try {
         selectCard(UI.playerId, UI.selectedHandCardId);
         UI.selectedHandCardId = null;
-        renderAll();
-        checkAI();
+        renderAll(); checkAI();
     } catch (e) { appendLog('❌ ' + e.message); }
 }
 
 function onDraftClick(marketIdx) {
     try {
         draftMarketCard(UI.playerId, marketIdx);
-        renderAll();
-        checkAI();
+        renderAll(); checkAI();
     } catch (e) { appendLog('❌ ' + e.message); }
 }
 
 function onResolveCombat() {
     try {
         cleanup();
-        renderAll();
-        checkAI();
+        renderAll(); checkAI();
     } catch (e) { appendLog('❌ ' + e.message); }
 }
 
 function onNextRound() {
     try {
         cleanup();
-        renderAll();
-        checkAI();
+        renderAll(); checkAI();
     } catch (e) { appendLog('❌ ' + e.message); }
 }
 
@@ -304,16 +324,14 @@ function onBuildSquad() {
     try {
         setFinalSquad(UI.playerId, UI.selectedSquadIds);
         UI.selectedSquadIds = [];
-        renderAll();
-        checkAI();
+        renderAll(); checkAI();
     } catch (e) { appendLog('❌ ' + e.message); }
 }
 
 function onRevealFinal() {
     try {
         revealFinal();
-        renderAll();
-        checkAI();
+        renderAll(); checkAI();
         setTimeout(() => {
             try {
                 const { scores, winner } = runFinalPhase();
@@ -324,18 +342,15 @@ function onRevealFinal() {
     } catch (e) { appendLog('❌ ' + e.message); }
 }
 
+// ========== ИИ ==========
 function checkAI() {
     if (UI.aiThinking) return;
     if (!G.players[1].isAI) return;
-
     const ai = G.players[1];
     const aiTurn =
         (G.phase === ROUND.SELECT_CARD && !ai.confirmed) ||
         (G.phase === ROUND.RESOLVE_COMBAT && G.roundOrder[0] === ai.id) ||
-        (G.phase === ROUND.BUILD_SQUAD && ai.final_squad.length === 0) ||
-        (G.phase === ROUND.REVEAL_FINAL && G.active_god &&
-            ['eidos', 'oracle'].includes(G.active_god.id) &&
-            !UI._aiFinalDone);
+        (G.phase === ROUND.BUILD_SQUAD && ai.final_squad.length === 0);
 
     if (!aiTurn) {
         if (G.phase === ROUND.SELECT_CARD && G.players.every(p => p.confirmed)) {
@@ -343,8 +358,7 @@ function checkAI() {
                 try {
                     if (G.round === 5) { resolveCombatRound5(); applyKingBeforeDraft(); }
                     else resolveCombat();
-                    renderAll();
-                    checkAI();
+                    renderAll(); checkAI();
                 } catch (e) { appendLog('❌ ' + e.message); }
             }, 400);
         }
@@ -356,26 +370,23 @@ function checkAI() {
     setTimeout(() => {
         try {
             const result = aiTakeTurn(ai.id);
-            if (result.ok) {
-                renderAll();
-                appendLog(`🤖 ИИ: ${result.action}`);
-            }
+            if (result.ok) renderAll();
         } catch (e) {
             appendLog('❌ ИИ: ' + e.message);
         } finally {
             UI.aiThinking = false;
-            renderAll(); // принудительный рендер после хода ИИ
+            renderAll();
             setTimeout(checkAI, 300);
         }
     }, 700);
 }
 
+// ========== МОДАЛКИ ==========
 function openModal(title, bodyHtml) {
     document.getElementById('modalTitle').textContent = title;
     document.getElementById('modalBody').innerHTML = bodyHtml;
     document.getElementById('modal').style.display = 'flex';
 }
-
 function closeModal() {
     document.getElementById('modal').style.display = 'none';
 }
