@@ -2,14 +2,101 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Тигримион · GDD v1.0</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тигримион · Битва Королевств (GDD v1.0)</title>
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div id="log"></div>
+<div class="game-container">
+
+    <!-- ================= ЗАГОЛОВОК ================= -->
+    <div class="title">
+        ⚔️ ТИГРИМИОН · БИТВА КОРОЛЕВСТВ ⚔️
+    </div>
+
+    <!-- ================= ВЕРХНЯЯ ПАНЕЛЬ ================= -->
+    <div class="top-bar">
+        <div class="round-info">🌀 Раунд <span id="roundDisplay">1</span> / 6</div>
+        <div class="phase-indicator" id="phaseIndicator">Выбор карты</div>
+        <div class="stats-indicator" id="statsIndicator"></div>
+    </div>
+
+    <!-- ================= АКТИВНЫЕ ЛОКАЦИИ ================= -->
+    <div class="locations-row" id="locationsRow"></div>
+
+    <!-- ================= ИНФО ПРО КОРОЛЯ / БОГА ================= -->
+    <div class="special-row" id="specialRow"></div>
+
+    <!-- ================= ЦЕНТР: БОЙ + РЫНОК ================= -->
+    <div class="center-row">
+
+        <!-- Зона боя -->
+        <div class="combat-zone">
+            <div class="zone-title">⚔️ ЗОНА БОЯ</div>
+            <div class="combat-slots" id="combatSlots">
+                <div class="combat-slot player-0" id="combatSlot0">
+                    <div class="combat-label">Вы</div>
+                    <div class="combat-card-placeholder">—</div>
+                </div>
+                <div class="combat-slot player-1" id="combatSlot1">
+                    <div class="combat-label">Соперник (ИИ)</div>
+                    <div class="combat-card-placeholder">—</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Рынок -->
+        <div class="market-zone">
+            <div class="zone-title">🛒 РЫНОК <span id="marketCount">0</span></div>
+            <div class="market-cards" id="marketCards"></div>
+        </div>
+    </div>
+
+    <!-- ================= ФИНАЛЬНАЯ СВЯЗКА ================= -->
+    <div class="squad-zone" id="squadZone" style="display:none;">
+        <div class="zone-title">🛡️ ФИНАЛЬНАЯ СВЯЗКА (раунд 6)</div>
+        <div class="squad-cards" id="squadCards"></div>
+        <div class="squad-actions">
+            <button class="action-btn" id="btnBuildSquad">✅ СОБРАТЬ СВЯЗКУ</button>
+            <button class="action-btn" id="btnClearSquad">🗑️ ОЧИСТИТЬ</button>
+            <button class="action-btn" id="btnRevealFinal">⚡ ВСКРЫТЬ ФИНАЛ</button>
+        </div>
+    </div>
+
+    <!-- ================= РУКА ИГРОКА ================= -->
+    <div class="hand-zone" id="handZone">
+        <div class="zone-title">🎴 ВАША РУКА (<span id="handCount">0</span>)</div>
+        <div class="hand-cards" id="handCards"></div>
+    </div>
+
+    <!-- ================= КНОПКИ ДЕЙСТВИЙ ================= -->
+    <div class="actions-row">
+        <button class="action-btn primary" id="btnConfirmCard">✅ ПОДТВЕРДИТЬ ВЫБОР</button>
+        <button class="action-btn primary" id="btnResolveCombat" style="display:none;">⚔️ НАЧАТЬ БОЙ</button>
+        <button class="action-btn primary" id="btnNextRound" style="display:none;">🌀 СЛЕДУЮЩИЙ РАУНД</button>
+        <button class="action-btn secondary" id="btnNewGame">🔄 НОВАЯ ПАРТИЯ</button>
+    </div>
+
+    <!-- ================= ЛОГ ================= -->
+    <div class="log" id="log"></div>
+
+</div>
+
+<!-- ================= МОДАЛЬНОЕ ОКНО ================= -->
+<div id="modal" style="display:none;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <span id="modalTitle">Выбор</span>
+            <button id="modalClose">✕</button>
+        </div>
+        <div id="modalBody"></div>
+    </div>
+</div>
 
 <script src="js/data.js"></script>
 <script src="js/precompute.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
 </body>
 </html>
