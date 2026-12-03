@@ -24,13 +24,12 @@
     <!-- ================= АКТИВНЫЕ ЛОКАЦИИ ================= -->
     <div class="locations-row" id="locationsRow"></div>
 
-    <!-- ================= ИНФО ПРО КОРОЛЯ / БОГА ================= -->
+    <!-- ================= КОРОЛЬ / БОГ ================= -->
     <div class="special-row" id="specialRow"></div>
 
     <!-- ================= ЦЕНТР: БОЙ + РЫНОК ================= -->
     <div class="center-row">
 
-        <!-- Зона боя -->
         <div class="combat-zone">
             <div class="zone-title">⚔️ ЗОНА БОЯ</div>
             <div class="combat-slots" id="combatSlots">
@@ -45,31 +44,39 @@
             </div>
         </div>
 
-        <!-- Рынок -->
         <div class="market-zone">
             <div class="zone-title">🛒 РЫНОК <span id="marketCount">0</span></div>
             <div class="market-cards" id="marketCards"></div>
         </div>
     </div>
 
-    <!-- ================= ФИНАЛЬНАЯ СВЯЗКА ================= -->
+    <!-- ================= ФИНАЛЬНАЯ СВЯЗКА (раунд 6) ================= -->
     <div class="squad-zone" id="squadZone" style="display:none;">
         <div class="zone-title">🛡️ ФИНАЛЬНАЯ СВЯЗКА (раунд 6)</div>
         <div class="squad-cards" id="squadCards"></div>
         <div class="squad-actions">
-            <button class="action-btn" id="btnBuildSquad">✅ СОБРАТЬ СВЯЗКУ</button>
-            <button class="action-btn" id="btnClearSquad">🗑️ ОЧИСТИТЬ</button>
-            <button class="action-btn" id="btnRevealFinal">⚡ ВСКРЫТЬ ФИНАЛ</button>
+            <button class="action-btn primary" id="btnBuildSquad">✅ СОБРАТЬ СВЯЗКУ</button>
+            <button class="action-btn secondary" id="btnClearSquad">🗑️ ОЧИСТИТЬ</button>
+            <button class="action-btn primary" id="btnRevealFinal">⚡ ВСКРЫТЬ ФИНАЛ</button>
         </div>
     </div>
 
-    <!-- ================= РУКА ИГРОКА ================= -->
-    <div class="hand-zone" id="handZone">
-        <div class="zone-title">🎴 ВАША РУКА (<span id="handCount">0</span>)</div>
-        <div class="hand-cards" id="handCards"></div>
+    <!-- ================= РУКА + РЕЗЕРВ ================= -->
+    <div class="hand-row">
+
+        <div class="hand-zone" id="handZone">
+            <div class="zone-title">🎴 ВАША РУКА (<span id="handCount">0</span>)</div>
+            <div class="hand-cards" id="handCards"></div>
+        </div>
+
+        <div class="reserve-zone" id="reserveZone">
+            <div class="zone-title">🛡️ РЕЗЕРВ ДЛЯ ФИНАЛА (<span id="reserveCount">0</span>)</div>
+            <div class="hand-cards" id="reserveCards"></div>
+        </div>
+
     </div>
 
-    <!-- ================= КНОПКИ ДЕЙСТВИЙ ================= -->
+    <!-- ================= КНОПКИ ================= -->
     <div class="actions-row">
         <button class="action-btn primary" id="btnConfirmCard">✅ ПОДТВЕРДИТЬ ВЫБОР</button>
         <button class="action-btn primary" id="btnResolveCombat" style="display:none;">⚔️ НАЧАТЬ БОЙ</button>
