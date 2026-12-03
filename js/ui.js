@@ -1,5 +1,5 @@
-// ========== ui.js (полный, релиз v2) ==========
-// Весь интерфейс: рендер, обработчики кликов, связка движка и DOM.
+// ========== ui.js (полный, релиз v3) ==========
+// Две зоны руки (hand + reserve), drag-and-drop, прогноз финала, подсветка активных статов.
 // Зависит от: data.js, precompute.js, engine.js, ai.js
 
 "use strict";
@@ -10,6 +10,10 @@ const UI = {
     aiThinking: false,
     playerId: 0
 };
+
+// Drag-and-drop состояние
+let _draggedCard = null;
+let _draggedFrom = null;
 
 // ========== ИНИЦИАЛИЗАЦИЯ ==========
 window.addEventListener('DOMContentLoaded', () => {
@@ -27,6 +31,20 @@ window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('modalClose').addEventListener('click', closeModal);
 
     window.onEngineLog = (msg) => appendLog(msg);
+
+    // Drag-and-drop: обработчики на зонах
+    const handZone = document.getElementById('handZone');
+    const reserveZone = document.getElementById('reserveZone');
+    [handZone, reserveZone].forEach(z => {
+        z.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            z.classList.add('drag-over');
+        });
+        z.addEventListener('dragleave', () => {
+            z.classList.remove('drag-over');
+        });
+        z.addEventListener('drop', onDropCard);
+    });
 
     startNewGame();
 });
@@ -54,6 +72,7 @@ function renderAll() {
     renderCombatSlots();
     renderMarket();
     renderHand();
+    renderReserve();
     renderSquadZone();
     renderButtons();
 }
@@ -131,7 +150,7 @@ function renderCombatSlots() {
             const rivalConfirmed = G.players[1 - i].confirmed;
             const open = p.confirmed && (rivalConfirmed || G.phase !== ROUND.SELECT_CARD);
             if (open) {
-                cardPlace.appendChild(createHeroCard(p.playedCard, null, false));
+                cardPlace.appendChild(createHeroCard(p.playedCard, null, 'combat'));
             } else {
                 cardPlace.innerHTML = '🂠';
                 cardPlace.style.fontSize = '5rem';
@@ -152,7 +171,7 @@ function renderMarket() {
     const hand = G.players[UI.playerId].hand;
 
     G.market.forEach((hero, idx) => {
-        const card = createHeroCard(hero, hand, false);
+        const card = createHeroCard(hero, hand, 'market');
         if (canDraft) {
             card.classList.add('in-market');
             card.addEventListener('click', () => onDraftClick(idx));
@@ -170,11 +189,32 @@ function renderHand() {
     const canSelect = G.phase === ROUND.SELECT_CARD && !p.confirmed && !UI.aiThinking;
 
     p.hand.forEach(hero => {
-        const card = createHeroCard(hero, p.hand, false);
+        const card = createHeroCard(hero, p.hand, 'hand');
+        card.draggable = true;
+        card.addEventListener('dragstart', (e) => onCardDragStart(e, hero, 'hand'));
         if (canSelect) {
             card.style.cursor = 'pointer';
             if (UI.selectedHandCardId === hero.id) card.classList.add('selected');
             card.addEventListener('click', () => onHandCardClick(hero.id));
+        }
+        wrap.appendChild(card);
+    });
+}
+
+function renderReserve() {
+    const wrap = document.getElementById('reserveCards');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const p = G.players[UI.playerId];
+    document.getElementById('reserveCount').textContent = p.reserve.length;
+
+    const canEdit = G.phase !== ROUND.DONE;
+
+    p.reserve.forEach(hero => {
+        const card = createHeroCard(hero, p.reserve, 'reserve');
+        if (canEdit) {
+            card.draggable = true;
+            card.addEventListener('dragstart', (e) => onCardDragStart(e, hero, 'reserve'));
         }
         wrap.appendChild(card);
     });
@@ -190,11 +230,13 @@ function renderSquadZone() {
     const p = G.players[UI.playerId];
 
     if (p.final_squad.length > 0) {
-        p.final_squad.forEach(hero => wrap.appendChild(createHeroCard(hero, null, true)));
+        p.final_squad.forEach(hero => wrap.appendChild(createHeroCard(hero, null, 'squad')));
         document.getElementById('btnBuildSquad').disabled = true;
     } else {
-        p.hand.forEach(hero => {
-            const card = createHeroCard(hero, p.hand, false);
+        // Показываем карты из руки + резерва
+        const all = [...p.hand, ...p.reserve];
+        all.forEach(hero => {
+            const card = createHeroCard(hero, all, 'squad-pick');
             card.style.cursor = 'pointer';
             if (UI.selectedSquadIds.includes(hero.id)) card.classList.add('selected');
             card.addEventListener('click', () => onSquadCardClick(hero.id));
@@ -229,13 +271,69 @@ function renderButtons() {
     }
 }
 
+// ========== ПРОГНОЗ ВКЛАДА В ФИНАЛЕ ==========
+function estimateFinalContribution(hero) {
+    let stat = baseStatByReflection(hero);
+
+    if (hero.saga === 'Колодец с золотом') stat = Math.max(stat, hero.gold);
+    if (hero.saga === 'Питомцы') {
+        const m = Math.min(hero.hp, hero.arm, hero.dmg, hero.gold);
+        stat += 2 * m;
+    }
+    if (hero.saga === 'Вулканор') stat += 20;
+
+    let bonus = 0;
+
+    if (G.active_race && hero.race === G.active_race.name) {
+        switch (G.active_race.id) {
+            case 'elf':       bonus += 15; break;
+            case 'dwarf':     bonus += 3 * hero.arm; break;
+            case 'human':     bonus += 3 * (hero.stars_power + hero.stars_wealth); break;
+            case 'orc':       bonus += 5; break;
+            case 'laitar': {
+                const cb = countBadges(hero);
+                bonus += 5 * cb.small + 10 * cb.crowns;
+                break;
+            }
+            case 'halfling':  if (countBadges(hero).total === 0) bonus += 25; break;
+            case 'dragon':    bonus += 40; break;
+        }
+    }
+
+    if (G.active_prof && hero.prof === G.active_prof.name) {
+        switch (G.active_prof.id) {
+            case 'warrior':   bonus += 20; break;
+            case 'fist':      if (hero.gold < 20) bonus += 25; break;
+            case 'healer':    bonus += hero.hp; break;
+            case 'smith':     bonus += 2 * hero.arm; break;
+            case 'trader':    bonus += Math.ceil(hero.gold / 2); break;
+            case 'seeker':
+                if (hero.hp >= 10 && hero.arm >= 10 && hero.dmg >= 10 && hero.gold >= 10) bonus += 30;
+                break;
+        }
+    }
+
+    if (G.active_saga && hero.saga === G.active_saga.name) {
+        switch (G.active_saga.id) {
+            case 'vampire':   if (hero.gold >= 60) bonus += 15; break;
+            case 'dragonEgg': if (hero.race === 'Дракон') bonus += 30; break;
+            case 'sun':       bonus += 20; break;
+            case 'amulet':    bonus += 20; break;
+            case 'sky':       bonus += 5 * hero.stars_power; break;
+        }
+    }
+
+    return { stat, bonus, total: stat + bonus };
+}
+
 // ========== КАРТОЧКА ГЕРОЯ ==========
-function createHeroCard(hero, handContext, compact) {
+function createHeroCard(hero, handContext, zone) {
     const card = document.createElement('div');
     card.className = 'hero-card';
 
     const maxHp = 150, maxArm = 60, maxDmg = 70, maxGold = 120;
 
+    // Подсветка тегов (совпадение с другими картами в контексте)
     let raceMatch = false, profMatch = false, sagaMatch = false;
     if (handContext) {
         raceMatch = handContext.some(h => h.id !== hero.id && h.race === hero.race);
@@ -243,11 +341,22 @@ function createHeroCard(hero, handContext, compact) {
         sagaMatch = handContext.some(h => h.id !== hero.id && h.saga === hero.saga);
     }
 
-    const raceClass = raceMatch ? 'tag-matched tag-race' : '';
-    const profClass = profMatch ? 'tag-matched tag-prof' : '';
-    const sagaClass = sagaMatch ? 'tag-matched tag-saga' : '';
+    // Подсветка тегов, совпадающих с активными локациями
+    const raceActive = G.active_race && hero.race === G.active_race.name;
+    const profActive = G.active_prof && hero.prof === G.active_prof.name;
+    const sagaActive = G.active_saga && hero.saga === G.active_saga.name;
 
-    // Ранги с цифрами: "🌲#2", "👑#5" и т.д.
+    const raceClass = [raceMatch ? 'tag-matched' : '', raceActive ? 'tag-active' : ''].filter(Boolean).join(' ');
+    const profClass = [profMatch ? 'tag-matched' : '', profActive ? 'tag-active' : ''].filter(Boolean).join(' ');
+    const sagaClass = [sagaMatch ? 'tag-matched' : '', sagaActive ? 'tag-active' : ''].filter(Boolean).join(' ');
+
+    // Подсветка активных статов
+    const refl = G.active_reflection ? G.active_reflection.id : null;
+    const isHp   = refl === 'hp'   || refl === 'stamina' || refl === 'power' || refl === 'absolute';
+    const isArm  = refl === 'arm'  || refl === 'stamina' || refl === 'power' || refl === 'absolute';
+    const isDmg  = refl === 'dmg'  || refl === 'power'   || refl === 'absolute';
+    const isGold = refl === 'gold' || refl === 'absolute';
+
     const getRanks = (stat) => {
         if (!hero.ranks || !hero.ranks[stat]) return '';
         return hero.ranks[stat].map(r =>
@@ -263,6 +372,13 @@ function createHeroCard(hero, handContext, compact) {
     const starsWealth = Array.from({length: 5}, (_, i) =>
         `<span class="star wealth ${i < (hero.stars_wealth || 0) ? 'active' : ''}">💰</span>`
     ).join('');
+
+    // Прогноз для резерва
+    let reserveEstimate = '';
+    if (zone === 'reserve') {
+        const est = estimateFinalContribution(hero);
+        reserveEstimate = `<div class="reserve-estimate" title="Прогноз вклада в финале: ${est.stat} base + ${est.bonus} бонус">~${est.total}<span class="reserve-bonus">(+${est.bonus})</span></div>`;
+    }
 
     card.innerHTML = `
         <div class="hero-portrait">
@@ -285,9 +401,10 @@ function createHeroCard(hero, handContext, compact) {
             <div class="hero-power-badge">
                 <span class="power-value">${G.active_reflection.icon} ${stat}</span>
             </div>
+            ${reserveEstimate}
             <div class="stats-container">
                 <div class="stat-row">
-                    <div class="label-group">
+                    <div class="label-group ${isHp ? 'stat-highlight' : ''}">
                         <span class="stat-label">❤️ Здоровье</span>
                         <div class="stat-right">
                             <span class="stat-value">${hero.hp}</span>
@@ -297,7 +414,7 @@ function createHeroCard(hero, handContext, compact) {
                     <div class="bar-bg"><div class="bar-fill hp-bar" style="width:${Math.min(100, hero.hp / maxHp * 100)}%"></div></div>
                 </div>
                 <div class="stat-row">
-                    <div class="label-group">
+                    <div class="label-group ${isArm ? 'stat-highlight' : ''}">
                         <span class="stat-label">🛡️ Броня</span>
                         <div class="stat-right">
                             <span class="stat-value">${hero.arm}</span>
@@ -307,7 +424,7 @@ function createHeroCard(hero, handContext, compact) {
                     <div class="bar-bg"><div class="bar-fill armor-bar" style="width:${Math.min(100, hero.arm / maxArm * 100)}%"></div></div>
                 </div>
                 <div class="stat-row">
-                    <div class="label-group">
+                    <div class="label-group ${isDmg ? 'stat-highlight' : ''}">
                         <span class="stat-label">⚔️ Урон</span>
                         <div class="stat-right">
                             <span class="stat-value">${hero.dmg}</span>
@@ -317,7 +434,7 @@ function createHeroCard(hero, handContext, compact) {
                     <div class="bar-bg"><div class="bar-fill dmg-bar" style="width:${Math.min(100, hero.dmg / maxDmg * 100)}%"></div></div>
                 </div>
                 <div class="stat-row">
-                    <div class="label-group">
+                    <div class="label-group ${isGold ? 'stat-highlight' : ''}">
                         <span class="stat-label">💰 Золото</span>
                         <div class="stat-right">
                             <span class="stat-value">${hero.gold}</span>
@@ -330,6 +447,45 @@ function createHeroCard(hero, handContext, compact) {
         </div>
     `;
     return card;
+}
+
+// ========== DRAG-AND-DROP ==========
+function onCardDragStart(e, card, from) {
+    _draggedCard = card;
+    _draggedFrom = from;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', card.id);
+    e.currentTarget.classList.add('dragging');
+}
+
+function onDropCard(e) {
+    e.preventDefault();
+    const zone = e.currentTarget;
+    zone.classList.remove('drag-over');
+
+    // очищаем dragging у всех
+    document.querySelectorAll('.hero-card.dragging').forEach(c => c.classList.remove('dragging'));
+
+    if (!_draggedCard) return;
+
+    const targetIsReserve = zone.id === 'reserveZone';
+    const targetIsHand = zone.id === 'handZone';
+
+    try {
+        if (targetIsReserve && _draggedFrom === 'hand') {
+            moveCardToReserve(UI.playerId, _draggedCard.id);
+        } else if (targetIsHand && _draggedFrom === 'reserve') {
+            moveCardToHand(UI.playerId, _draggedCard.id);
+        }
+    } catch (err) {
+        appendLog('❌ ' + err.message);
+    } finally {
+        _draggedCard = null;
+        _draggedFrom = null;
+        renderHand();
+        renderReserve();
+        renderSquadZone();
+    }
 }
 
 // ========== ОБРАБОТЧИКИ ==========
