@@ -1,5 +1,6 @@
-// ========== engine.js ==========
+// ========== engine.js (полный, релиз v3) ==========
 // Состояние партии, setup, раунды 1–6, все эффекты, пайплайн подсчёта.
+// Включает: reserve (резерв для финала), moveCardToReserve, moveCardToHand.
 // Зависит от: data.js, precompute.js
 
 "use strict";
@@ -65,7 +66,6 @@ function shuffle(arr) {
     return a;
 }
 
-// Глубокая копия карты: не даём эффектам мутировать оригинал в HEROES
 function cloneHero(h) {
     const ranksCopy = {};
     ['hp', 'arm', 'dmg', 'gold'].forEach(stat => {
@@ -85,6 +85,7 @@ function setupGame(opts = {}) {
             id: i,
             isAI: withAI && i === 1,
             hand: [],
+            reserve: [],         // <-- резерв для финала
             discard: [],
             final_squad: [],
             rounds_won: 0,
@@ -141,6 +142,29 @@ function baseStatByReflection(card) {
         case 'absolute':  return card.hp + card.arm + card.dmg + card.gold;
         default:          return card.power;
     }
+}
+
+// ========== РЕЗЕРВ: ПЕРЕМЕЩЕНИЕ КАРТ МЕЖДУ ЗОНАМИ ==========
+function moveCardToReserve(playerId, cardId) {
+    const p = getPlayer(playerId);
+    if (!p) return false;
+    const idx = p.hand.findIndex(h => h.id === cardId);
+    if (idx === -1) return false;
+    const [card] = p.hand.splice(idx, 1);
+    p.reserve.push(card);
+    log(`Игрок ${playerId + 1} отложил ${card.name} в резерв`);
+    return true;
+}
+
+function moveCardToHand(playerId, cardId) {
+    const p = getPlayer(playerId);
+    if (!p) return false;
+    const idx = p.reserve.findIndex(h => h.id === cardId);
+    if (idx === -1) return false;
+    const [card] = p.reserve.splice(idx, 1);
+    p.hand.push(card);
+    log(`Игрок ${playerId + 1} вернул ${card.name} в руку`);
+    return true;
 }
 
 // ========== ФАЗА 1: ВЫБОР БОЙЦА ==========
@@ -242,19 +266,18 @@ function cleanup() {
     G.round += 1;
     G.roundOrder = [];
 
-if (G.round === 5) {
-    G.phase = ROUND.REVEAL_KING;
-    // Автовскрытие Короля — фаза мгновенная, без выбора игроков
-    if (!G.active_king) {
-        G.active_king = G.decks.kings.pop() || KINGS[0];
+    if (G.round === 5) {
+        G.phase = ROUND.REVEAL_KING;
+        if (!G.active_king) {
+            G.active_king = G.decks.kings.pop() || KINGS[0];
+        }
+        log(`👑 Вскрыт Король: ${G.active_king.name}. ${G.active_king.desc}`);
+        G.phase = ROUND.SELECT_CARD;
+    } else if (G.round === 6) {
+        G.phase = ROUND.BUILD_SQUAD;
+    } else {
+        G.phase = ROUND.SELECT_CARD;
     }
-    log(`👑 Вскрыт Король: ${G.active_king.name}. ${G.active_king.desc}`);
-    G.phase = ROUND.SELECT_CARD;
-} else if (G.round === 6) {
-    G.phase = ROUND.BUILD_SQUAD;
-} else {
-    G.phase = ROUND.SELECT_CARD;
-}
 
     log(`Раунд ${G.round - 1} завершён. Начинается раунд ${G.round}.`);
     return G;
@@ -264,6 +287,7 @@ if (G.round === 5) {
 function getPlayer(id) { return G.players.find(p => p.id === id); }
 function getPlayerHand(id) { return getPlayer(id).hand; }
 function getPlayerDiscard(id) { return getPlayer(id).discard; }
+function getPlayerReserve(id) { return getPlayer(id).reserve; }
 
 // =============================================================
 // РАУНД 5: ХОД КОРОЛЯ
@@ -465,9 +489,11 @@ function validateSquad(squad, active_saga) {
 function setFinalSquad(playerId, cardIds) {
     if (G.phase !== ROUND.BUILD_SQUAD) throw new Error('Не фаза сборки связки');
     const p = getPlayer(playerId);
+    const allPool = [...p.hand, ...p.reserve];
+
     const squad = cardIds.map(id => {
-        const card = p.hand.find(h => h.id === id);
-        if (!card) throw new Error(`Карта ${id} не найдена в руке`);
+        const card = allPool.find(h => h.id === id);
+        if (!card) throw new Error(`Карта ${id} не найдена в руке/резерве`);
         return card;
     });
 
@@ -476,10 +502,15 @@ function setFinalSquad(playerId, cardIds) {
     }
 
     p.final_squad = squad.map(cloneHero);
+
+    // Удаляем из правильной зоны (hand или reserve)
     p.final_squad.forEach(c => {
-        const idx = p.hand.findIndex(h => h.id === c.id);
-        if (idx !== -1) p.hand.splice(idx, 1);
+        let idx = p.hand.findIndex(h => h.id === c.id);
+        if (idx !== -1) { p.hand.splice(idx, 1); return; }
+        idx = p.reserve.findIndex(h => h.id === c.id);
+        if (idx !== -1) p.reserve.splice(idx, 1);
     });
+
     log(`Игрок ${playerId + 1} собрал связку из ${squad.length} карт: ${squad.map(c => c.name).join(', ')}`);
 }
 
@@ -501,18 +532,17 @@ function revealFinal() {
 // ФАЗА 3 РАУНДА 6: СТРУКТУРНЫЕ ИЗМЕНЕНИЯ СВЯЗОК
 // =============================================================
 
-// Эйдос — пересборка связки на попарно разные race/prof/saga
 function applyEidos(playerId, cardIds) {
     if (!G.active_god || G.active_god.id !== 'eidos') return;
     const p = getPlayer(playerId);
+    const allPool = [...p.hand, ...p.reserve];
     const newSquad = cardIds.map(id => {
-        const card = p.hand.find(h => h.id === id);
-        if (!card) throw new Error(`Карта ${id} не в руке`);
+        const card = allPool.find(h => h.id === id);
+        if (!card) throw new Error(`Карта ${id} не в руке/резерве`);
         return card;
     });
     if (newSquad.length > 5) throw new Error('Эйдос: максимум 5 карт');
 
-    // проверка попарной уникальности
     const seen = { race: new Set(), prof: new Set(), saga: new Set() };
     for (const c of newSquad) {
         if (seen.race.has(c.race) || seen.prof.has(c.prof) || seen.saga.has(c.saga)) {
@@ -523,8 +553,10 @@ function applyEidos(playerId, cardIds) {
 
     p.final_squad = newSquad.map(cloneHero);
     newSquad.forEach(c => {
-        const i = p.hand.findIndex(h => h.id === c.id);
-        if (i !== -1) p.hand.splice(i, 1);
+        let i = p.hand.findIndex(h => h.id === c.id);
+        if (i !== -1) { p.hand.splice(i, 1); return; }
+        i = p.reserve.findIndex(h => h.id === c.id);
+        if (i !== -1) p.reserve.splice(i, 1);
     });
     log(`🌀 Эйдос: Игрок ${playerId + 1} пересобрал связку (${newSquad.length} карт).`);
 }
@@ -532,6 +564,7 @@ function applyEidos(playerId, cardIds) {
 function applyOracle(playerId, removeCardId, addCardId) {
     if (!G.active_god || G.active_god.id !== 'oracle') return;
     const p = getPlayer(playerId);
+    const allPool = [...p.hand, ...p.reserve];
 
     const next = p.final_squad.map(c => c);
     if (removeCardId) {
@@ -539,7 +572,7 @@ function applyOracle(playerId, removeCardId, addCardId) {
         if (idx !== -1) next.splice(idx, 1);
     }
     if (addCardId) {
-        const card = p.hand.find(h => h.id === addCardId);
+        const card = allPool.find(h => h.id === addCardId);
         if (card) next.push(cloneHero(card));
     }
 
@@ -548,8 +581,12 @@ function applyOracle(playerId, removeCardId, addCardId) {
     }
 
     if (addCardId) {
-        const i = p.hand.findIndex(h => h.id === addCardId);
-        if (i !== -1) p.hand.splice(i, 1);
+        let i = p.hand.findIndex(h => h.id === addCardId);
+        if (i !== -1) { p.hand.splice(i, 1); }
+        else {
+            i = p.reserve.findIndex(h => h.id === addCardId);
+            if (i !== -1) p.reserve.splice(i, 1);
+        }
     }
     p.final_squad = next;
     log(`🔮 Оракул: Игрок ${playerId + 1} обновил связку.`);
@@ -589,7 +626,6 @@ function applyVeritas(playerId) {
     log(`⚖️ Веритас: Игрок ${playerId + 1} — ${p.final_squad.length}/${before} карт осталось.`);
 }
 
-// Солярис: возвращает true, если штраф сработал (связка урезана до 2 карт)
 function applySolaris(playerId) {
     if (!G.active_god || G.active_god.id !== 'solaris') return false;
     const p = getPlayer(playerId);
@@ -618,14 +654,12 @@ function computeBaseStats(squad) {
         stat: baseStatByReflection(c)
     }));
 
-    // Колодец с золотом
     stats.forEach(s => {
         if (s.card.saga === 'Колодец с золотом') {
             s.stat = Math.max(s.stat, s.card.gold);
         }
     });
 
-    // Питомцы
     stats.forEach(s => {
         if (s.card.saga === 'Питомцы') {
             const m = Math.min(s.card.hp, s.card.arm, s.card.dmg, s.card.gold);
@@ -633,14 +667,12 @@ function computeBaseStats(squad) {
         }
     });
 
-    // Фея
     const fairies = stats.filter(s => s.card.race === 'Фея');
     if (fairies.length > 0) {
         const maxF = Math.max(...fairies.map(s => s.stat));
         fairies.forEach(s => { s.stat = maxF; });
     }
 
-    // Вулканор
     const hasDragon = squad.some(c => c.race === 'Дракон');
     stats.forEach(s => {
         if (s.card.saga === 'Вулканор') {
@@ -651,7 +683,6 @@ function computeBaseStats(squad) {
     return stats;
 }
 
-// Колдун: опционально (opts.sorcererUse), сбрасываем 1 карту и удваиваем сильнейшего Колдуна
 function applySorcerer(stats, removeCardId) {
     const sorcerers = stats.filter(s => s.card.prof === 'Колдун');
     if (sorcerers.length === 0 || stats.length < 2) return null;
@@ -667,7 +698,6 @@ function applySorcerer(stats, removeCardId) {
 
     const removed = stats.splice(removeIdx, 1)[0];
 
-    // Пересчёт сильнейшего Колдуна после удаления (вдруг удалили самого Колдуна)
     const remainingSorcerers = stats.filter(s => s.card.prof === 'Колдун');
     if (remainingSorcerers.length > 0) {
         let strongest = remainingSorcerers[0];
@@ -704,7 +734,7 @@ function calcRaceBonus(stats) {
             const n = matched.length;
             return 5 * n * n;
         }
-        case 'fairy':   return 0; // уже в base
+        case 'fairy':   return 0;
         case 'laitar': {
             let bonus = 0;
             matched.forEach(s => {
@@ -840,10 +870,8 @@ function calculateFinalScore(playerId, opts = {}) {
 
     let squad = p.final_squad.map(cloneHero);
 
-    // ---- Шаг 2: базовый стат + внутрикарточные подмены ----
     let stats = computeBaseStats(squad);
 
-    // Колдун: только по явному запросу (игрок мог отказаться)
     if (opts.sorcererUse) {
         const removed = applySorcerer(stats, opts.sorcererRemoveId ?? null);
         if (removed) log(`🔮 Колдун: сброшена ${removed.card.name}`);
@@ -851,10 +879,8 @@ function calculateFinalScore(playerId, opts = {}) {
 
     squad = stats.map(s => s.card);
 
-    // ---- Шаг 3: сумма отряда ----
     const squadBaseTotal = stats.reduce((a, s) => a + s.stat, 0);
 
-    // ---- Шаг 4: бонусы локаций ----
     let raceBonus = 0, profBonus = 0, sagaBonus = 0;
     if (!G.active_god || G.active_god.id !== 'mortes') {
         const allPlayersStats = G.players.map(pl => {
@@ -871,7 +897,6 @@ function calculateFinalScore(playerId, opts = {}) {
         profBonus = calcProfBonus(stats, allPlayersStats);
         sagaBonus = calcSagaBonus(stats);
 
-        // Солярис: если связка была урезана — бонусы ×2
         const solarisDouble =
             opts.solarisDouble === true ||
             (G.active_god && G.active_god.id === 'solaris' &&
@@ -891,7 +916,6 @@ function calculateFinalScore(playerId, opts = {}) {
         }
     }
 
-    // ---- Шаг 5: божественный бонус ----
     let godBonus = 0;
     if (G.active_god && G.active_god.id === 'mammon') {
         godBonus = squad.reduce((a, c) => a + c.gold, 0);
@@ -914,18 +938,11 @@ function calculateFinalScore(playerId, opts = {}) {
 
 // =============================================================
 // ОРКЕСТРАТОР ФИНАЛЬНОЙ ФАЗЫ
-// UI вызывает runFinalPhase() и получает все счета + победителя.
-// Если какой-то эффект требует выбора игрока — его нужно применить
-// ДО runFinalPhase (через applyOracle/applyDeathMageReturn/applyAregon/
-// applyVeritas/applySolaris).
 // =============================================================
 
 function runFinalPhase() {
     if (!G.active_god) throw new Error('Сначала revealFinal()');
 
-    // Если UI/ИИ ещё не применили Арегона/Веритаса/Соляриса — применяем сейчас
-    // (для ИИ это дефолтный путь, для человека UI может применить сам и
-    // передать флаг, но в простом сценарии пусть применяет движок).
     if (G.active_god.id === 'aregon') {
         G.players.forEach(p => applyAregon(p.id));
     }
@@ -995,8 +1012,12 @@ if (typeof window !== 'undefined') {
     window.getPlayer = getPlayer;
     window.getPlayerHand = getPlayerHand;
     window.getPlayerDiscard = getPlayerDiscard;
+    window.getPlayerReserve = getPlayerReserve;
     window.log = log;
     window.cloneHero = cloneHero;
+
+    window.moveCardToReserve = moveCardToReserve;
+    window.moveCardToHand = moveCardToHand;
 
     window.validateSquad = validateSquad;
     window.revealKing = revealKing;
